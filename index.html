@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <title>韓文單字＋文法練習工具</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+  <style>
+    :root{--bg:#f6f7fb;--ink:#111827;--muted:#6b7280;--brand:#0f172a;--card:#fff;--border:#e5e7eb;}
+    *{box-sizing:border-box}
+    body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,"Noto Sans CJK TC",system-ui,Arial,sans-serif;background:var(--bg);color:var(--ink)}
+    nav{display:flex;flex-wrap:wrap;background:var(--brand);color:#fff;position:sticky;top:0;z-index:10}
+    nav button{flex:1;padding:12px 10px;border:0;background:transparent;color:#fff;cursor:pointer;font-weight:600}
+    nav button.active{background:#1f2937}
+    main{max-width:1100px;margin:0 auto;padding:16px}
+    section{display:none}
+    section.active{display:block}
+    .card{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 2px 6px rgba(15,23,42,.05)}
+    h2{margin:.2rem 0 1rem}
+    h3{margin:.2rem 0 .6rem}
+    .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+    .btn{border:1px solid var(--border);background:#fff;padding:8px 12px;border-radius:10px;cursor:pointer}
+    .btn.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+    .btn.ghost{border-color:transparent}
+    .input,.select,textarea{border:1px solid var(--border);border-radius:10px;padding:8px 12px;background:#fff;min-height:38px}
+    textarea{width:100%;min-height:90px}
+    table{width:100%;border-collapse:collapse;background:#fff;border-radius:14px;overflow:hidden}
+    th,td{border-bottom:1px solid var(--border);padding:8px 10px;text-align:left}
+    th{background:#f3f4f6;font-size:.9rem;color:#374151}
+    .muted{color:var(--muted);font-size:.9rem}
+    .pill{display:inline-block;background:#eef2ff;border:1px solid #e0e7ff;color:#3730a3;padding:2px 8px;border-radius:999px;font-size:.75rem}
+    .quiz-option{display:block;border:1px solid var(--border);border-radius:12px;padding:10px;margin:8px 0;cursor:pointer}
+    .quiz-option:hover{background:#f8fafc}
+    .quiz-option.selected{outline:2px solid #6366f1}
+    .correct{background:#dcfce7 !important;border-color:#16a34a !important}
+    .wrong{background:#fee2e2 !important;border-color:#ef4444 !important}
+    @media (max-width:640px){ .hide-sm{display:none} }
+  </style>
+</head>
+<body>
+  <nav>
+    <button class="active" onclick="showTab('review',event)">📖 閱讀卡/複習</button>
+    <button onclick="showTab('quiz',event)">📝 測驗</button>
+    <button onclick="showTab('grammar',event)">📚 文法</button>
+    <button onclick="showTab('words',event)">📂 單字庫</button>
+    <button onclick="showTab('settings',event)">⚙️ 設定</button>
+  </nav>
+
+  <main>
+    <!-- 閱讀卡 / 複習 -->
+    <section id="review" class="active">
+      <h2>📖 閱讀卡 / 複習</h2>
+      <div class="row">
+        <label><input type="checkbox" id="onlyUnfamiliar" onchange="renderCard()"> 只看未熟練（熟練度 &lt; 3）</label>
+      </div>
+      <div id="cardArea" class="card"></div>
+      <div class="row">
+        <button class="btn" onclick="prevCard()">⬅️ 上一頁</button>
+        <button class="btn" onclick="nextCard()">➡️ 下一頁</button>
+        <label><input type="checkbox" id="markFamiliar" onchange="toggleFamiliar()"> 已熟練</label>
+      </div>
+      <p class="muted">提示：熟練度 0～5，閱讀卡勾選「已熟練」會把本字設定為 3。</p>
+    </section>
+
+    <!-- 測驗 -->
+    <section id="quiz">
+      <h2>📝 測驗</h2>
+      <div class="card">
+        <div class="row">
+          <label>題型：
+            <select id="quizType" class="select" onchange="newQuiz()">
+              <option value="mixed">混合（自動隨機）</option>
+              <option value="fill">填空題（單字）</option>
+              <option value="choice">四選一（單字）</option>
+              <option value="grammar">文法題</option>
+            </select>
+          </label>
+          <label class="pill"><input type="checkbox" id="qUseVocab" checked onchange="newQuiz()"> 出單字題</label>
+          <label class="pill"><input type="checkbox" id="qUseGrammar" checked onchange="newQuiz()"> 出文法題</label>
+          <label>詞性群組：
+            <select id="qGroup" class="select" onchange="newQuiz()">
+              <option value="__all__">全部</option>
+            </select>
+          </label>
+          <button class="btn" onclick="newQuiz()">🔁 換一題</button>
+        </div>
+      </div>
+
+      <div id="quizArea" class="card"></div>
+    </section>
+
+    <!-- 文法 -->
+    <section id="grammar">
+      <h2>📚 文法題庫</h2>
+      <div class="card">
+        <p class="muted">資料來源於雲端同步（Google Sheets 匯出 CSV）。欄位：<b>文法摘要 / 造句 / 解釋</b></p>
+      </div>
+      <div class="card" style="overflow:auto">
+        <table id="grammarTable">
+          <thead><tr><th>文法摘要</th><th>造句</th><th>解釋</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 單字庫 -->
+    <section id="words">
+      <h2>📂 單字庫</h2>
+      <div class="row card">
+        <button class="btn" onclick="exportJSON()">匯出 JSON</button>
+        <button class="btn" onclick="importJSON()">匯入 JSON</button>
+        <input type="file" id="fileInput" accept=".xlsx,.xls,.csv" hidden onchange="handleFile(event)">
+        <button class="btn primary" onclick="document.getElementById('fileInput').click()">匯入 Excel / CSV</button>
+        <span class="muted">（韓文、中文意思、詞性群組、詞性、使動詞、使動詞解釋）</span>
+      </div>
+      <div class="card" style="overflow:auto">
+        <table id="wordTable">
+          <thead>
+            <tr>
+              <th>韓文</th>
+              <th>中文意思</th>
+              <th>詞性群組</th>
+              <th>詞性</th>
+              <th>使動詞</th>
+              <th>使動詞解釋</th>
+              <th>熟練度</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 設定 -->
+    <section id="settings">
+      <h2>⚙️ 設定</h2>
+      <div class="card">
+        <h3>☁️ 雲端同步（Google Sheets → 匯出 CSV）</h3>
+        <p class="muted">把你的 Google 試算表按「<b>檔案 → 共用 → 任何知道連結的人都可檢視</b>」後，使用下方格式：</p>
+        <ul class="muted">
+          <li>單字：<code>https://docs.google.com/spreadsheets/d/表單ID/export?format=csv</code></li>
+          <li>文法：<code>https://docs.google.com/spreadsheets/d/表單ID/export?format=csv</code></li>
+        </ul>
+        <div class="row" style="align-items:flex-start">
+          <div style="flex:1;min-width:260px">
+            <h3>單字雲端網址</h3>
+            <input id="cloudUrlWords" class="input" placeholder="貼上 Google Sheets CSV 連結" />
+            <div class="row" style="margin-top:8px">
+              <button class="btn" onclick="saveCloudUrl('words')">儲存單字網址</button>
+              <button class="btn primary" onclick="downloadFromCloud('words')">從雲端下載單字</button>
+            </div>
+            <p id="cloudStatusWords" class="muted"></p>
+          </div>
+          <div style="flex:1;min-width:260px">
+            <h3>文法雲端網址</h3>
+            <input id="cloudUrlGrammar" class="input" placeholder="貼上 Google Sheets CSV 連結" />
+            <div class="row" style="margin-top:8px">
+              <button class="btn" onclick="saveCloudUrl('grammar')">儲存文法網址</button>
+              <button class="btn primary" onclick="downloadFromCloud('grammar')">從雲端下載文法</button>
+            </div>
+            <p id="cloudStatusGrammar" class="muted"></p>
+          </div>
+        </div>
+
+        <div class="row" style="margin-top:12px">
+          <button class="btn" onclick="forceReload()">🧹 強制重新載入雲端並清空 localStorage</button>
+          <label class="pill"><input type="checkbox" id="autoFetchOnStart"> 啟動時自動從雲端覆蓋</label>
+        </div>
+        <p class="muted" id="forceStatus"></p>
+        <p class="muted">下載後會「覆蓋」本地資料並自動去重（以「韓文｜中文意思」為鍵）。</p>
+      </div>
+    </section>
+  </main>
+
+<script>
+/* ------------------ 基本資料/存取 ------------------ */
+let words   = JSON.parse(localStorage.getItem("words")   || "[]");
+let grammar = JSON.parse(localStorage.getItem("grammar") || "[]");
+let currentIndex = 0;
+
+function saveWords(){ localStorage.setItem("words", JSON.stringify(words)); }
+function saveGrammar(){ localStorage.setItem("grammar", JSON.stringify(grammar)); }
+
+/* ------------------ UI：分頁 ------------------ */
+function showTab(id, ev){
+  document.querySelectorAll("section").forEach(s=>s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+  if(ev){
+    document.querySelectorAll("nav button").forEach(b=>b.classList.remove("active"));
+    ev.currentTarget.classList.add("active");
+  }
+  if(id==='review') renderCard();
+  if(id==='words') renderTable();
+  if(id==='grammar') renderGrammarTable();
+  if(id==='quiz') { rebuildGroupFilter(); newQuiz(); }
+}
+
+/* ------------------ 工具：去重/合併 ------------------ */
+function dedupeWords(arr){
+  const map = new Map();
+  arr.forEach(w=>{
+    const key = `${(w.korean||'').trim()}|${(w.chinese||'').trim()}`;
+    if(!map.has(key)) map.set(key, {...w});
+    else {
+      const old = map.get(key);
+      map.set(key, {...old, ...w, familiar: Math.max(old.familiar||0, w.familiar||0)});
+    }
+  });
+  return Array.from(map.values());
+}
+
+/* ------------------ 字串正規化（重點） ------------------ */
+function normalizeForCompare(s){
+  return (s==null?'':String(s))
+    .normalize('NFKC')                         // 全半形/相似字元正規化
+    .replace(/[\u200B-\u200D\uFEFF\u2060]/g,'')// 零寬字元
+    .replace(/\s+/g,'')                        // 所有空白與換行
+    .toLowerCase();                            // 拉丁字母大小寫
+}
+function eq(a,b){ return normalizeForCompare(a) === normalizeForCompare(b); }
+
+/* ------------------ 閱讀卡 ------------------ */
+function renderCard(){
+  const area = document.getElementById("cardArea");
+  if(words.length===0){ area.innerHTML = "<p>目前沒有單字。</p>"; return; }
+  const filtered = document.getElementById("onlyUnfamiliar").checked
+      ? words.filter(w=>(w.familiar||0)<3)
+      : words;
+  if(filtered.length===0){ area.innerHTML="<p>沒有符合條件的單字。</p>"; return; }
+  if(currentIndex>=filtered.length) currentIndex=0;
+  const w = filtered[currentIndex];
+
+  area.innerHTML = `
+    <h3 style="font-size:1.6rem;margin:.2rem 0">${escapeHtml(w.korean||'—')}</h3>
+    <div class="row"><span class="pill">${escapeHtml(w.group||'')}</span><span class="pill">${escapeHtml(w.pos||'')}</span></div>
+    <p><b>中文意思：</b>${escapeHtml(w.chinese||'')}</p>
+    <p><b>使動詞：</b>${escapeHtml(w.causative||'')}</p>
+    <p><b>使動詞解釋：</b>${escapeHtml(w.causative_explain||'')}</p>
+  `;
+  document.getElementById("markFamiliar").checked = (w.familiar||0) >= 3;
+}
+function prevCard(){ currentIndex = (currentIndex-1+words.length)%words.length; renderCard(); }
+function nextCard(){ currentIndex = (currentIndex+1)%words.length; renderCard(); }
+function toggleFamiliar(){
+  const w = words[currentIndex]; if(!w) return;
+  w.familiar = document.getElementById("markFamiliar").checked ? 3 : 0;
+  saveWords();
+}
+
+/* ------------------ 單字表 ------------------ */
+function renderTable(){
+  const tbody = document.querySelector("#wordTable tbody");
+  tbody.innerHTML = "";
+  words.forEach(w=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(w.korean||'')}</td>
+      <td>${escapeHtml(w.chinese||'')}</td>
+      <td>${escapeHtml(w.group||'')}</td>
+      <td>${escapeHtml(w.pos||'')}</td>
+      <td>${escapeHtml(w.causative||'')}</td>
+      <td>${escapeHtml(w.causative_explain||'')}</td>
+      <td>${w.familiar||0}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ------------------ JSON 匯入/匯出 ------------------ */
+function exportJSON(){
+  const blob = new Blob([JSON.stringify(words,null,2)], {type:"application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "words.json";
+  a.click();
+}
+function importJSON(){
+  const input = document.createElement("input");
+  input.type="file"; input.accept="application/json";
+  input.onchange = e=>{
+    const file = e.target.files[0]; if(!file) return;
+    const fr = new FileReader();
+    fr.onload = ()=>{
+      try{
+        const arr = JSON.parse(fr.result);
+        words = dedupeWords(arr);
+        saveWords(); renderTable(); renderCard(); rebuildGroupFilter();
+        alert("已匯入 JSON 並覆蓋本地單字庫。");
+      }catch(err){ alert("JSON 解析失敗："+err.message); }
+    };
+    fr.readAsText(file);
+  };
+  input.click();
+}
+
+/* ------------------ Excel/CSV 匯入 ------------------ */
+function handleFile(e){
+  const file = e.target.files[0]; if(!file) return;
+  const fr = new FileReader();
+  fr.onload = evt=>{
+    try{
+      const data = new Uint8Array(evt.target.result);
+      const wb = XLSX.read(data,{type:'array'});
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      const json = XLSX.utils.sheet_to_json(sheet);
+      const rows = mapWordRows(json);
+      words = dedupeWords(rows);
+      saveWords(); renderTable(); renderCard(); rebuildGroupFilter();
+      alert("已匯入 Excel/CSV 並覆蓋本地單字庫。");
+    }catch(err){
+      console.error('[Import] xlsx 解析失敗，回退 CSV parser', err);
+      try{
+        const text = new TextDecoder('utf-8', {fatal:false}).decode(evt.target.result);
+        const json = csvToObjects(text);
+        const rows = mapWordRows(json);
+        words = dedupeWords(rows);
+        saveWords(); renderTable(); renderCard(); rebuildGroupFilter();
+        alert("已匯入 CSV 並覆蓋本地單字庫（回退 parser）。");
+      }catch(e2){
+        alert("CSV 解析失敗："+e2.message);
+      }
+    }
+  };
+  fr.readAsArrayBuffer(file);
+}
+
+/* ------------------ 文法表 ------------------ */
+function renderGrammarTable(){
+  const tbody = document.querySelector("#grammarTable tbody");
+  tbody.innerHTML = "";
+  grammar.forEach(g=>{
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td>${escapeHtml(g.summary||'')}</td>
+      <td>${escapeHtml(g.sentence||'')}</td>
+      <td>${escapeHtml(g.explain||'')}</td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+/* ------------------ 雲端同步（Google Sheets CSV） ------------------ */
+function saveCloudUrl(type){
+  const id = type==='words'?'cloudUrlWords':'cloudUrlGrammar';
+  const key = 'cloudUrl_'+type;
+  const val = document.getElementById(id).value.trim();
+  if(!val){ alert("請貼上正確的 CSV 連結"); return; }
+  localStorage.setItem(key, val);
+  document.getElementById(type==='words'?'cloudStatusWords':'cloudStatusGrammar').textContent = "已儲存網址";
+}
+
+async function downloadFromCloud(type, opt={}){
+  const key = 'cloudUrl_'+type;
+  const inputId = type==='words'?'cloudUrlWords':'cloudUrlGrammar';
+  const statusEl = document.getElementById(type==='words'?'cloudStatusWords':'cloudStatusGrammar');
+  const saved = localStorage.getItem(key);
+  const inputVal = document.getElementById(inputId).value.trim();
+  const base = saved || inputVal;
+  if(!base){ if(!opt.silent) alert("請先輸入雲端 CSV 網址"); return; }
+
+  // 加上 cache-buster
+  const url = base + (base.includes('?') ? '&' : '?') + 't=' + Date.now();
+
+  try{
+    if(!opt.silent) statusEl.textContent = '下載中...';
+    console.log('[Cloud]', type, 'fetch:', url);
+    const res = await fetch(url, {cache:'no-store', redirect:'follow'});
+
+    if(!res.ok) throw new Error(`HTTP ${res.status} ${res.statusText}`);
+    const text = await res.text();
+    if(!text || text.length<5) throw new Error('空白回應（可能是權限或 CORS 問題）');
+
+    let json;
+    try{
+      const wb = XLSX.read(text,{type:'string'});
+      const sheet = wb.Sheets[wb.SheetNames[0]];
+      json = XLSX.utils.sheet_to_json(sheet);
+    }catch(err){
+      console.warn('[Cloud] xlsx 解析 CSV 失敗，使用備用 CSV parser', err);
+      json = csvToObjects(text);
+    }
+
+    if(type==='words'){
+      const rows = mapWordRows(json);
+      words = dedupeWords(rows);
+      saveWords(); renderTable(); renderCard(); rebuildGroupFilter();
+      statusEl.textContent = "✅ 已成功從雲端下載單字，並覆蓋本地資料。";
+    }else{
+      grammar = mapGrammarRows(json);
+      saveGrammar(); renderGrammarTable();
+      statusEl.textContent = "✅ 已成功從雲端下載文法，並覆蓋本地資料。";
+    }
+  }catch(err){
+    console.error('[Cloud] 下載失敗', err);
+    if(!opt.silent) statusEl.textContent = "❌ 下載失敗：" + err.message;
+    if(!opt.silent) alert("下載失敗："+err.message+"\n請確認：\n1) 試算表已開啟「知道連結者可檢視」\n2) 連結為 export?format=csv\n3) 網路正常");
+  }
+}
+
+/* 一鍵：清空 + 重新抓 */
+async function forceReload(){
+  const forceStatus = document.getElementById('forceStatus');
+  try{
+    forceStatus.textContent = '清空本地資料中…';
+    localStorage.removeItem('words');
+    localStorage.removeItem('grammar');
+    words = []; grammar = [];
+    renderTable(); renderGrammarTable(); renderCard();
+
+    forceStatus.textContent = '重新下載雲端中…';
+    await downloadFromCloud('words', {silent:true});
+    await downloadFromCloud('grammar', {silent:true});
+    forceStatus.textContent = '✅ 已清空並從雲端重新載入最新資料。';
+  }catch(err){
+    forceStatus.textContent = '❌ 失敗：'+err.message;
+  }
+}
+
+/* ------------------ 測驗邏輯 ------------------ */
+function rebuildGroupFilter(){
+  const sel = document.getElementById('qGroup');
+  const cur = sel.value;
+  const groups = Array.from(new Set(words.map(w=>w.group).filter(Boolean))).sort();
+  sel.innerHTML = `<option value="__all__">全部</option>` + groups.map(g=>`<option>${escapeHtml(g)}</option>`).join('');
+  if([...sel.options].some(o=>o.value===cur)) sel.value = cur;
+}
+
+function pickN(arr,n){
+  const a=[...arr]; const out=[];
+  while(a.length && out.length<n){
+    out.push(a.splice(Math.floor(Math.random()*a.length),1)[0]);
+  }
+  return out;
+}
+
+function getWordPool(){
+  let pool = words.slice();
+  const group = document.getElementById('qGroup').value;
+  if(group!=='__all__') pool = pool.filter(w=>w.group===group);
+  return pool;
+}
+
+function newQuiz(){
+  const useVocab = document.getElementById('qUseVocab').checked;
+  const useGrammar = document.getElementById('qUseGrammar').checked;
+  const typeSel = document.getElementById('quizType').value;
+  const area = document.getElementById('quizArea');
+  area.innerHTML = "";
+
+  let type = typeSel;
+  if(typeSel==='mixed'){
+    const choices = [];
+    if(useVocab) choices.push('fill','choice');
+    if(useGrammar && grammar.length) choices.push('grammar');
+    if(choices.length===0){ area.innerHTML="<p>請先勾選題庫或同步資料。</p>"; return; }
+    type = choices[Math.floor(Math.random()*choices.length)];
+  }
+  if(type!=='grammar' && !useVocab){ area.innerHTML="<p>已關閉單字題，請改選文法題或打開單字題。</p>"; return; }
+  if(type==='grammar' && (!useGrammar || grammar.length===0)){ area.innerHTML="<p>沒有可用的文法題，請先同步文法資料。</p>"; return; }
+
+  if(type==='choice') return quizChoice();
+  if(type==='fill') return quizFill();
+  if(type==='grammar') return quizGrammar();
+}
+
+/* ---- 四選一（隨機方向） ---- */
+function quizChoice(){
+  const pool = getWordPool();
+  const area = document.getElementById('quizArea');
+  if(pool.length<4){ area.innerHTML = "<p>單字不足 4 個。</p>"; return; }
+  const correct = pool[Math.floor(Math.random()*pool.length)];
+  const others = pickN(pool.filter(w=>w!==correct), 3);
+  const options = dedupeWords([correct, ...others]);
+  const direction = Math.random()<0.5 ? 'ko2zh' : 'zh2ko';
+
+  area.innerHTML = `<h3>${direction==='ko2zh'
+    ? `請選出「${escapeHtml(correct.korean)}」的中文意思：`
+    : `請選出「${escapeHtml(correct.chinese)}」的韓文：`}</h3>`;
+
+  options.sort(()=>Math.random()-0.5).forEach(o=>{
+    const div = document.createElement('div');
+    div.className = 'quiz-option';
+    div.textContent = direction==='ko2zh' ? (o.chinese||'') : (o.korean||'');
+    div.onclick = ()=>{
+      const ok = direction==='ko2zh'
+        ? eq(o.chinese, correct.chinese)
+        : eq(o.korean, correct.korean);
+      if(ok){
+        div.classList.add('correct');
+        const msg = document.createElement('p'); msg.innerHTML = "<b>✅ 正確！</b>"; area.appendChild(msg);
+      }else{
+        div.classList.add('wrong');
+        const ans = direction==='ko2zh' ? correct.chinese : correct.korean;
+        const msg = document.createElement('p'); msg.innerHTML = `❌ 錯誤，正確答案：<b>${escapeHtml(ans||'')}</b>`;
+        area.appendChild(msg);
+      }
+    };
+    area.appendChild(div);
+  });
+}
+
+/* ---- 填空題（兩種隨機） ----
+   A：顯示中文 → 填「韓文」＋「使動詞（韓文）」；同時顯示使動詞解釋提示
+   B：顯示「韓文＋使動詞（韓文）」 → 填「中文意思」＋「使動詞解釋」
+*/
+function quizFill(){
+  const pool = getWordPool();
+  const area = document.getElementById('quizArea');
+  if(pool.length===0){ area.innerHTML="<p>沒有單字可出題。</p>"; return; }
+  const q = pool[Math.floor(Math.random()*pool.length)];
+  const mode = Math.random()<0.5 ? 'A' : 'B';
+
+  if(mode==='A'){
+    area.innerHTML = `
+      <h3>請輸入「${escapeHtml(q.chinese||'')}」的 <b>韓文</b> 與 <b>使動詞（韓文）</b>：</h3>
+      <div class="row"><input id="inKo" class="input" placeholder="韓文"><input id="inCau" class="input" placeholder="使動詞（韓文）"></div>
+      <p class="muted">提示：使動詞解釋 ＝ ${escapeHtml(q.causative_explain||'（無）')}</p>
+      <div class="row"><button class="btn primary" onclick="checkFillA('${esc(q.korean)}','${esc(q.causative)}')">提交</button></div>
+    `;
+  }else{
+    area.innerHTML = `
+      <h3>已知韓文：<b>${escapeHtml(q.korean||'')}</b>，使動詞：<b>${escapeHtml(q.causative||'')}</b></h3>
+      <p>請填入 <b>中文意思</b> 與 <b>使動詞解釋</b>：</p>
+      <div class="row"><input id="inZh" class="input" placeholder="中文意思"><input id="inCauExp" class="input" placeholder="使動詞解釋"></div>
+      <div class="row"><button class="btn primary" onclick="checkFillB('${esc(q.chinese)}','${esc(q.causative_explain)}')">提交</button></div>
+    `;
+  }
+}
+function checkFillA(ansKo, ansCau){
+  const ko = (document.getElementById('inKo').value||'');
+  const cau = (document.getElementById('inCau').value||'');
+  const area = document.getElementById('quizArea');
+  const ok = (eq(ko,ansKo) && eq(cau,ansCau));
+  const pmsg = document.createElement('p');
+  pmsg.innerHTML = ok ? "✅ 正確！" :
+    `❌ 錯誤。正確：韓文 <b>${escapeHtml(ansKo)}</b>，使動詞（韓文） <b>${escapeHtml(ansCau)}</b>`;
+  area.appendChild(pmsg);
+}
+function checkFillB(ansZh, ansCauExp){
+  const zh = (document.getElementById('inZh').value||'');
+  const exp = (document.getElementById('inCauExp').value||'');
+  const area = document.getElementById('quizArea');
+  const ok = (eq(zh,ansZh) && eq(exp,ansCauExp));
+  const pmsg = document.createElement('p');
+  pmsg.innerHTML = ok ? "✅ 正確！" :
+    `❌ 錯誤。正確：中文 <b>${escapeHtml(ansZh)}</b>，使動詞解釋 <b>${escapeHtml(ansCauExp)}</b>`;
+  area.appendChild(pmsg);
+}
+
+/* ---- 文法題（不顯示參考句） ---- */
+function quizGrammar(){
+  const area = document.getElementById('quizArea');
+  if(grammar.length===0){ area.innerHTML="<p>沒有文法資料。</p>"; return; }
+  const q = grammar[Math.floor(Math.random()*grammar.length)];
+  const other = pickN(grammar.filter(g=>g!==q && g.summary), 2).map(x=>x.summary);
+  const options = [q.summary, ...other].sort(()=>Math.random()-0.5);
+
+  area.innerHTML = `
+    <h3>請根據下列「解釋」寫一個造句，並選出正確的「文法摘要」：</h3>
+    <div class="card">
+      <p><b>解釋：</b>${escapeHtml(q.explain||'')}</p>
+    </div>
+    <textarea id="gramSentence" placeholder="請在此輸入你的造句（不做自動批改，僅供自我練習）"></textarea>
+    <div id="gramOpts"></div>
+    <div class="row"><button class="btn primary" onclick="checkGrammar('${esc(q.summary)}')">送出</button></div>
+  `;
+  const wrap = document.getElementById('gramOpts');
+  options.forEach(opt=>{
+    const d = document.createElement('div');
+    d.className='quiz-option';
+    d.textContent = opt;
+    d.onclick = ()=>{ document.querySelectorAll('#gramOpts .quiz-option').forEach(x=>x.classList.remove('selected')); d.classList.add('selected'); };
+    wrap.appendChild(d);
+  });
+}
+function checkGrammar(correctSummary){
+  const area = document.getElementById('quizArea');
+  const sel = Array.from(document.querySelectorAll('#gramOpts .quiz-option')).find(x=>x.classList.contains('selected'));
+  if(!sel){ const pmsg=document.createElement('p'); pmsg.textContent='請先點選一個文法摘要選項。'; area.appendChild(pmsg); return; }
+  const ok = eq(sel.textContent.trim(), correctSummary);
+  sel.classList.add(ok?'correct':'wrong');
+  const pmsg = document.createElement('p');
+  pmsg.innerHTML = ok ? '✅ 正確！' : `❌ 錯誤，正確的文法摘要是：<b>${escapeHtml(correctSummary)}</b>`;
+  area.appendChild(pmsg);
+}
+
+/* ------------------ 啟動流程 ------------------ */
+function init(){
+  renderTable();
+  renderGrammarTable();
+  renderCard();
+  rebuildGroupFilter();
+  // 自動帶入已儲存的雲端網址
+  const wurl = localStorage.getItem('cloudUrl_words');
+  if(wurl){ document.getElementById('cloudUrlWords').value = wurl; }
+  const gurl = localStorage.getItem('cloudUrl_grammar');
+  if(gurl){ document.getElementById('cloudUrlGrammar').value = gurl; }
+  // 啟動時自動抓（若開啟）
+  const auto = localStorage.getItem('autoFetchOnStart') === '1';
+  document.getElementById('autoFetchOnStart').checked = auto;
+  if(auto){
+    setTimeout(()=>{
+      downloadFromCloud('words', {silent:true});
+      downloadFromCloud('grammar', {silent:true});
+    }, 100);
+  }
+}
+window.onload = init;
+
+/* 記住自動抓設定 */
+document.addEventListener('change', (e)=>{
+  if(e.target && e.target.id==='autoFetchOnStart'){
+    localStorage.setItem('autoFetchOnStart', e.target.checked ? '1' : '0');
+  }
+});
+
+/* ------------------ 小工具 ------------------ */
+function p(html){ const el=document.createElement('p'); el.innerHTML=html; return el; }
+function escapeHtml(s){ return (s||'').replace(/[&<>"']/g, m=>({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;', "'":'&#39;' }[m])); }
+function esc(s){ return (s||'').replace(/\\/g,'\\\\').replace(/`/g,'\\`').replace(/\$/g,'\\$').replace(/'/g,"\\'"); }
+
+/* ---- CSV 後備解析器 + 欄位對應 ---- */
+function csvToObjects(text){
+  // 處理 \r\n / \n / \r 與可能的 BOM
+  text = text.replace(/^\uFEFF/,'');
+  const rows = [];
+  let row = [], cur = '', inQ = false;
+  for(let i=0;i<text.length;i++){
+    const c = text[i];
+    if(inQ){
+      if(c === '"'){
+        if(text[i+1] === '"'){ cur += '"'; i++; }
+        else inQ = false;
+      }else cur += c;
+    }else{
+      if(c === '"'){ inQ = true; }
+      else if(c === ','){ row.push(cur); cur=''; }
+      else if(c === '\n'){ row.push(cur); rows.push(row); row=[]; cur=''; }
+      else if(c === '\r'){ /* skip; handle by \n */ }
+      else cur += c;
+    }
+  }
+  row.push(cur); rows.push(row);
+  const header = rows.shift().map(h=>normalizeHeader(h));
+  return rows.filter(r=>r.some(x=>String(x||'').trim()!=='')).map(r=>{
+    const obj = {};
+    header.forEach((h,idx)=>{ obj[h] = r[idx]; });
+    return obj;
+  });
+}
+function normalizeHeader(h){
+  return String(h||'')
+    .normalize('NFKC')
+    .replace(/\s+/g,'')
+    .replace(/[，。；、：:]/g,'')
+    .toLowerCase();
+}
+function getVal(obj, keys){
+  // keys: 可能的標題名稱（正規化後）
+  for(const k of keys){
+    if(obj[k]!=null) return String(obj[k]).trim();
+  }
+  return '';
+}
+function mapWordRows(json){
+  // 將標題正規化成 key
+  const normed = json.map(o=>{
+    const oo = {};
+    for(const k in o){ oo[normalizeHeader(k)] = o[k]; }
+    return oo;
+  });
+  return normed.map(r=>({
+    korean: getVal(r, ['韓文','korean','ko']),
+    chinese: getVal(r, ['中文意思','中文','chinese','zh']),
+    group: getVal(r, ['詞性群組','群組','group']),
+    pos: getVal(r, ['詞性','pos','品詞']),
+    causative: getVal(r, ['使動詞','使役動詞','causative']),
+    causative_explain: getVal(r, ['使動詞解釋','使役動詞解釋','causativeexplain','causative_explain']),
+    familiar: Number(getVal(r, ['熟練度','熟練','familiar'])) || 0
+  }));
+}
+function mapGrammarRows(json){
+  const normed = json.map(o=>{
+    const oo = {};
+    for(const k in o){ oo[normalizeHeader(k)] = o[k]; }
+    return oo;
+  });
+  return normed.map(r=>({
+    summary: getVal(r, ['文法摘要','摘要','summary']),
+    sentence: getVal(r, ['造句','例句','sentence']),
+    explain: getVal(r, ['解釋','說明','explain'])
+  })).filter(x=>x.summary || x.explain || x.sentence);
+}
+</script>
+</body>
+</html>
